@@ -292,14 +292,18 @@ function textures(){
  }
  diffuse.filter='blur(46px)';diffuse.drawImage(flow.canvas,0,0)
  const vel=diffuse.getImageData(0,0,1536,1024).data
+ // Detect an actual soft edge. Some browsers accept the filter property
+ // without applying it, leaving the floor with a second hard silhouette.
+ let feathered=false
  for(let j=0;j<rgba.data.length;j+=4){
+  if(!feathered&&rgba.data[j]===0&&soft[j]>40)feathered=true
   rgba.data[j+1]=soft[j]
   rgba.data[j+2]=vel[j];rgba.data[j+3]=vel[j+1]
  }
  const noise=new Uint8Array(256*256*4)
  let seed=1821
  for(let j=0;j<noise.length;j++){seed=Math.imul(1664525,seed)+1013904223|0;noise[j]=seed>>>24}
- return [bg.canvas,rgba,noise]
+ return {tex:[bg.canvas,rgba,noise],feathered}
 }
 function makeGallery(){
  const gl=C.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'})
@@ -351,7 +355,7 @@ function makeGallery(){
    return U
   }}
  }
- const tex=textures()
+ const {tex,feathered}=textures()
  tex.forEach((src,i)=>{
   gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture())
   const target=gl.TEXTURE_2D
@@ -378,6 +382,14 @@ function makeGallery(){
  const vec2 size=vec2(1536.,1024.);
  vec3 source(vec2 p){return texture(photo,p/size).rgb;}
  vec4 mapAt(vec2 p){return texture(field,p/size);}
+ // Feather the footprint in the ground photograph using the mipmapped
+ // silhouette. This stays smooth even if the browser ignores canvas blur.
+ float groundMask(vec2 p){
+   if(${feathered})return mapAt(p).g;
+   vec2 uv=p/size;
+   float coverage=.4*textureLod(field,uv,4.9).r+.6*textureLod(field,uv,5.75).r;
+   return coverage*.68+.023;
+ }
  vec2 noise(vec2 p){return texture(noiseTex,p/256.).rg-.5;}
  vec3 aqua(vec2 coord){
    vec3 c=source(coord);
@@ -460,7 +472,7 @@ function makeGallery(){
     float stripes=.5+.5*sin(w*8.+.65*sin(4.*w)+n*2.);
     stone+=n*.042+.036*cos(g.y*.003);
     stone+=mix(-.076,.122,stripes)*(1.-smoothstep(400.,1600.,length(g+vec2(820.,720.))));
-    float wall=max(mapAt(uv).g,mapAt(uv-vec2(0.,27.)).g);
+    float wall=max(groundMask(uv),groundMask(uv-vec2(0.,27.)));
     float tint=max(smoothstep(.025,.099,c.g-c.r),smoothstep(.03,.25,wall));
     vec3 base=mix(stone,c,original*(1.-tint));
     base-=.16*shadow+.08*rim;
