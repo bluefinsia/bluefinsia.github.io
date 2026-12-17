@@ -13,11 +13,11 @@ footer{bottom:4vh;width:100%;text-align:center;letter-spacing:.045em;font-size:c
 .playing #slash{display:none}
 .quiet{cursor:none}
 </style>
-<canvas aria-label="River instrument. Touch and drag the eight sculptures, or play keys 1 through 8."></canvas>
+<canvas aria-label="River instrument. Drag sculptures together to play both sounds. Keys 1 through 8 nudge individual sculptures."></canvas>
 <header><h1>Confluence</h1>
 <button id=sound aria-label="Enable sound"><svg viewBox="0 0 24 24"><path d="M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 10v4"/><path id=slash d="M3 3L21 21" stroke="#eee" stroke-width="4"/><path id=cut d="M3 3L21 21"/></svg></button>
 <button id=full aria-label="Toggle fullscreen"><svg viewBox="0 0 24 24"><path d="M3 9V4H8M16 4h5v5M3 15v5h5m8 0h5v-5"/></svg></button></header>
-<footer>Touch or drag a sculpture to play</footer>
+<footer>Drag sculptures together to play</footer>
 <script>
 const C=document.querySelector('canvas'),g=C.getContext('2d'),src=new Image
 // Stereo MP3s are embedded verbatim. Decoding offline doesn't require an audio gesture.
@@ -63,17 +63,18 @@ function enable(value){
 }
 function wake(){clearTimeout(timer);document.body.classList.remove('quiet');if(on)timer=setTimeout(()=>document.body.classList.add('quiet'),4200)}
 onpointermove=wake;onpointerdown=wake;onfocusin=wake
-sound.onclick=()=>{enable(!on);if(on&&items.length)ring(items[0],.65)}
+sound.onclick=()=>{enable(!on);if(on&&items.length)ripple(items[0])}
 full.onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()
 let waves=[]
-// Each trigger gets a fresh source. Contacts in the same physics step share a start time.
+function ripple(o){waves.push({x:o.x,y:o.y,age:0})}
+// Only new contacts trigger audio. Both recordings share a start time.
 let pending=[]
-function ring(o,v){
- waves.push({x:o.x,y:o.y,age:0})
+function playContact(a,b,v){
+ ripple(a);ripple(b)
  if(!on)return
  const batch=pending
- batch.push({id:o.clip,pan:(o.x/768-1)*.83,level:v})
- if(batch.length!==1)return
+ for(const o of [a,b])batch.push({id:o.clip,pan:(o.x/768-1)*.83,level:v})
+ if(batch.length!==2)return
  const epoch=muting
  queueMicrotask(()=>{
   pending=[]
@@ -107,7 +108,7 @@ C.onpointerdown=e=>{
  if(!started)enable(true)
  let [x,y]=pos(e),o=hit(x,y)
  if(!o||o.id!=null)return
- C.setPointerCapture(e.pointerId);o.id=e.pointerId;o.dx=x-o.x;o.dy=y-o.y;o.target=o.s;ring(o,1)
+ C.setPointerCapture(e.pointerId);o.id=e.pointerId;o.dx=x-o.x;o.dy=y-o.y;o.target=o.s;ripple(o)
 }
 C.onpointermove=e=>{
  let [x,y]=pos(e),o=items.find(a=>a.id===e.pointerId)
@@ -123,7 +124,7 @@ C.onlostpointercapture=e=>{for(let o of items)if(o.id===e.pointerId)o.id=null}
 onkeydown=e=>{wake();if(e.repeat)return
  if(e.key==='f')full.click()
  if(e.key==='m')sound.click()
- let o=items[+e.key-1];if(o){if(!started)enable(true);ring(o,1);o.v+=80}}
+ let o=items[+e.key-1];if(o){if(!started)enable(true);ripple(o);o.v+=80}}
 const path=document.createElementNS('http://www.w3.org/2000/svg','path')
 path.setAttribute('d','M316 286 C540 116 680 230 974 178 S1330 130 1348 270 C1356 372 1120 354 1164 505 S960 737 784 728 S420 724 214 676 C80 645 142 416 316 286Z')
 const L=Math.round(path.getTotalLength()),track=Array.from({length:L},(_,i)=>path.getPointAtLength(i))
@@ -362,7 +363,7 @@ function step(dt){
  if(over>0){
  let dir=Math.sign(diff)||1,impulse=Math.max(0,(a.v-b.v)*dir)*.76
  a.s-=dir*over*.5;b.s+=dir*over*.5;a.v-=dir*impulse;b.v+=dir*impulse
- if(!contacts.has(key)){contacts.add(key);let v=Math.min(.96,.34+impulse/150);ring(a,v);ring(b,v)}
+ if(!contacts.has(key)){contacts.add(key);let v=Math.min(.96,.34+impulse/150);playContact(a,b,v)}
  }else if(over< -6)contacts.delete(key)
  }
  for(let o of items){let p=point(o.s);o.x=p.x;o.y=p.y+2.7*Math.sin(time*2+o.i)}
