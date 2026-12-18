@@ -87,12 +87,16 @@ function playContact(a,b,v){
  const batch=pending
  for(const o of [a,b])batch.push({id:o.clip,pan:Math.min(1,Math.max(-1,(screen(o).x/W*2-1)*.83)),level:v})
  if(batch.length!==2)return
- const epoch=muting
+ const epoch=muting,hitAt=ac.currentTime,hitWall=performance.now()
  queueMicrotask(()=>{
   pending=[]
   samplesReady.then(()=>{
    if(!on||epoch!==muting)return
-   const when=ac.currentTime+.008
+   const now=ac.currentTime,when=now+.008
+   // Count from contact, including any remaining sample decode time.
+   // The master compressor has six milliseconds of look-ahead.
+   const cutoff=Math.min(hitAt+5,now+5-(performance.now()-hitWall)*.001)-.006
+   if(cutoff<=when)return
    for(const {id,pan,level} of batch){
     const source=ac.createBufferSource(),gain=ac.createGain(),stereo=ac.createStereoPanner()
     source.buffer=buffers.get(id)
@@ -100,7 +104,11 @@ function playContact(a,b,v){
     stereo.pan.value=pan
     source.connect(gain).connect(stereo).connect(bus)
     source.onended=()=>{source.disconnect();gain.disconnect();stereo.disconnect()}
-    source.start(when)
+    const end=Math.min(cutoff,when+source.buffer.duration)
+    gain.gain.setValueAtTime(level,Math.max(when,end-.075))
+    gain.gain.linearRampToValueAtTime(0,end)
+    source.start(when,0,end-when)
+    source.stop(end)
    }
   })
  })
@@ -273,6 +281,94 @@ function resize(){
 }
 onresize=resize
 
+// Showers have independent, irregular lifetimes. The solar clock and the
+// sculpture simulation continue uninterrupted through clear spells and rain.
+const weather={cloud:0,rain:0,seconds:0,wind:0,cloudX:0,cloudY:0}
+const between=(a,b)=>a+(b-a)*Math.random()
+function forecast(start){
+ const firstDrop=start+between(3,5)
+ const steady=firstDrop+between(5,9)
+ const ease=steady+between(10,24)
+ const dry=ease+between(6,11)
+ const clear=dry+between(4,8)
+ return {start,firstDrop,steady,ease,dry,clear,next:clear+between(14,39),
+         strength:between(.76,1),angle:between(0,TAU),drift:between(.11,.26)}
+}
+let shower=forecast(between(6,12))
+function weatherAt(s){
+ while(s>=shower.next)shower=forecast(shower.next)
+ const {start,firstDrop,steady,ease,dry,clear,strength,angle,drift}=shower
+ function smooth(a,b){
+  const x=clamp((s-a)/(b-a),0,1)
+  return x*x*(3-2*x)
+ }
+ weather.seconds=s
+ weather.cloud=smooth(start,steady-1)*(1-smooth(ease+2,clear))
+ weather.rain=strength*smooth(firstDrop,steady)*(1-smooth(ease,dry))*
+             (.916+.057*sin(.64*s+angle)+.027*cos(1.58*s))
+ weather.wind=drift*(1+.18*sin(.76*s+angle)+.11*sin(1.39*s))
+ weather.cloudX=.5+.62*sin(s*.094+angle)
+ weather.cloudY=.44+.35*cos(s*.11+.55*angle)
+}
+// Retain the warm and cool light of the room beneath moving cloud shadows.
+function cloudColor(){
+ const {day,amber,blue,moon}=light
+ return [day*.445+amber*.46+blue*.185+moon*.04,
+         day*.565+amber*.47+blue*.24+moon*.102,
+         day*.665+amber*.56+blue*.34+moon*.17]
+}
+const drops=[]
+// Locate an impact on the ground plane so the last glint stays attached
+// to the stone even while the viewer is moving the camera.
+function newDrop(drop,cycle){
+ const u=(between(-.25,1.25)*W-cx)/zoom,v=(between(-.035,1.86)*H-cy)/zoom
+ const z=orthographic?(v-depth*ce)/se:
+    (v*(1+depth*se/D)-depth*ce)/Math.max(.025,se+v*ce/D)
+ const x=orthographic?u:u*(1+(depth*se-z*ce)/D)
+ drop.cycle=cycle;drop.x=x*ca+z*sa;drop.z=z*ca-x*sa
+ drop.strength=between(.46,1);drop.gate=Math.random()
+ drop.length=between(.011,.032);drop.breeze=between(.84,1.14)
+}
+function precipitation(stroke){
+ const {rain,seconds,wind}=weather
+ if(rain<.0001)return
+ const count=Math.min(2390,Math.ceil(420+.00165*W*H))
+ const scale=clamp(Math.sqrt(W*H)/950,.73,1.65)
+ const slant=wind*cos(shower.angle-cam.az)+.047*sin(seconds*.71)
+ const night=light.moon+.44*light.blue
+ for(let i=0;i<count;i++){
+  const d=drops[i]||(drops[i]={offset:Math.random(),period:between(.73,1.21)})
+  const loop=seconds/d.period+d.offset,cycle=Math.floor(loop)
+  if(cycle!==d.cycle)newDrop(d,cycle)
+  const a=clamp((rain-d.gate*.92)*7.5,0,1)*(.61+.39*rain)
+  if(a<.001)continue
+  const p=project(d.x,-depth,d.z)
+  const age=loop-cycle,near=clamp(p.k/zoom,.55,1.5)
+  if(p.k<=0)continue
+  const w=scale*(.47+.57*d.strength)*near
+  const opacity=a*d.strength*(.59-.16*night)
+  if(age<.81){
+   // Terminal fall, with a faint tail and increasing wind drift.
+   const distance=(.81-age)*1.32*H
+   const dx=slant*d.breeze+(orthographic?0:(cx-p.x)*se/(D*zoom*2.3))
+   const x=p.x-distance*dx, y=p.y-distance
+   if(x< -30||x>W+30||y<0||y>H+60)continue
+   const l=clamp(H*d.length*near,5,50),k=opacity*clamp(age*10,0,1)
+   stroke(x-dx*l,y-l,x-dx*l*.4,y-l*.4,w*.81,k*.39)
+   stroke(x-dx*l*.4,y-l*.4,x,y,w,k)
+  }else if(p.x>=0&&p.x<=W&&p.y>=0&&p.y<=H){
+   // Fleeting points of reflected light on impact, confined to the floor.
+   const t=(age-.81)/.19,r=(1+6*t)*w,alpha=opacity*(1-t)
+   stroke(p.x-r,p.y,p.x+r,p.y,w*.95,alpha*.92)
+   if(t<.68){
+    const h=4*ce*w*sin(t/.68*PI)
+    stroke(p.x-r,p.y-h,p.x-r*.7,p.y-h*.69,w,alpha)
+    stroke(p.x+r,p.y-.67*h,p.x+.92*r,p.y-.4*h,w,alpha*.82)
+   }
+  }
+ }
+}
+
 // Surface and floor have independent coordinates. The photographed highlights
 // stay fixed to the floor while a flow map advects the water detail.
 function textures(){
@@ -379,6 +475,8 @@ function makeGallery(){
  in vec2 ray;
  uniform sampler2D photo,field,noiseTex;
  uniform bool liquid;
+ uniform vec4 sky;
+ uniform vec2 cloudCenter;
  const vec2 size=vec2(1536.,1024.);
  vec3 source(vec2 p){return texture(photo,p/size).rgb;}
  vec4 mapAt(vec2 p){return texture(field,p/size);}
@@ -418,7 +516,16 @@ function makeGallery(){
    moon+=tone*vec3(.305,.44,.581)+glint*vec3(.14,.237,.305);
    moon+=vec3(.233,.489,.47)*caustic+vec3(.006,.17,.179)*spill;
    moon+=vec3(.038,.059,.084)*fade*exp(-pow(abs(.001*p.x+.0007*p.y+.55),2.)*3.);
-   return c*daylight.x+amber*daylight.y+blue*daylight.z+moon*daylight.w;
+   vec3 color=c*daylight.x+amber*daylight.y+blue*daylight.z+moon*daylight.w;
+   if(sky.a>0.){
+     vec2 uv=(ray*frame.xy+frame.zw)*vec2(.5,-.5)+.5;
+     vec2 pt=uv-cloudCenter;
+     float soft=exp(-dot(pt,pt)*3.4);
+     float mist=noise((uv-cloudCenter*.34)*vec2(4.4,3.1)).x;
+     vec3 shade=sky.rgb*(.78+.38*soft+.12*mist);
+     color=mix(color,shade,sky.a*(.683+.058*mist));
+   }
+   return color;
  }
  void main(){
   float h=liquid?0.:-H;
@@ -492,6 +599,10 @@ function makeGallery(){
   gl.bindVertexArray(null)
   gl.uniform1i(u('photo'),0);gl.uniform1i(u('field'),1);gl.uniform1i(u('noiseTex'),2)
   gl.uniform1i(u('liquid'),water?1:0)
+  if(!water){
+   gl.uniform4f(u('sky'),...cloudColor(),weather.cloud)
+   gl.uniform2f(u('cloudCenter'),weather.cloudX,weather.cloudY)
+  }
   gl.drawArrays(gl.TRIANGLES,0,3)
  }
  // Sculpted glass cross sections with distinct top lip, side and bottom bevel.
@@ -661,7 +772,12 @@ function makeGallery(){
  layout(location=0) in vec3 p;
  layout(location=1) in vec4 tone;
  out vec4 color;
- void main(){color=tone;gl_Position=project(p);}
+ uniform vec2 pixels;
+ void main(){
+   color=tone;
+   if(pixels.x>0.)gl_Position=vec4(p.xy*pixels+vec2(-1.,1.),0.,1.);
+   else gl_Position=project(p);
+ }
  `,`
  in vec4 color;
  void main(){frag=color;}
@@ -675,12 +791,21 @@ function makeGallery(){
   verts[count++]=x;verts[count++]=y;verts[count++]=z
   verts[count++]=c[0];verts[count++]=c[1];verts[count++]=c[2];verts[count++]=w
  }
- function flush(){
-  detail.use();gl.bindVertexArray(acc);gl.bindBuffer(gl.ARRAY_BUFFER,batch)
+ function flush(rain=false){
+  const u=detail.use()
+  gl.uniform2f(u('pixels'),rain?2/W:0,rain?-2/H:0)
+  gl.bindVertexArray(acc);gl.bindBuffer(gl.ARRAY_BUFFER,batch)
   gl.bufferSubData(gl.ARRAY_BUFFER,0,verts.subarray(0,count))
   gl.drawArrays(gl.TRIANGLES,0,count/7);count=0
  }
  const white=[1,1,.956],gold=[1,.917,.763],deep=[.04,.247,.21]
+ const silver=[.893,.951,1.]
+ function streak(x,y,u,v,width,alpha){
+  const s=.5*width/Math.max(.01,Math.hypot(v-y,u-x))
+  const dx=(v-y)*s,dy=(x-u)*s
+  vertex(x+dx,y+dy,0,silver,alpha);vertex(x-dx,y-dy,0,silver,alpha);vertex(u+dx,v+dy,0,silver,alpha)
+  vertex(u+dx,v+dy,0,silver,alpha);vertex(x-dx,y-dy,0,silver,alpha);vertex(u-dx,v-dy,0,silver,alpha)
+ }
  function arc(x,y,z,r,thickness,c,alpha,phase=0){
   const n=40
   for(let j=0;j<n;j++){
@@ -734,6 +859,9 @@ function makeGallery(){
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
   gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST)
   bindPlanes(false)
+  if(weather.rain>.0001){
+   gl.enable(gl.BLEND);precipitation(streak);flush(true);gl.disable(gl.BLEND)
+  }
   gl.enable(gl.DEPTH_TEST);drawBanks(0)
   gl.disable(gl.DEPTH_TEST);bindPlanes(true)
   gl.enable(gl.DEPTH_TEST);drawBanks(1)
@@ -785,6 +913,23 @@ function canvasView(){
   }
   g.globalAlpha=1
  }
+ function streak(x,y,u,v,width,alpha){
+  g.globalAlpha=alpha;g.lineWidth=width
+  g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()
+ }
+ function backgroundWeather(){
+  g.save()
+  g.setTransform(C.width,0,0,C.height,0,0)
+  const {cloudX:x,cloudY:y,cloud}=weather,c=cloudColor()
+  const shade=k=>'rgb('+c.map(a=>Math.round(255*k*a)).join(',')+')'
+  const cover=g.createRadialGradient(x,y,0,x,y,1.22)
+  cover.addColorStop(0,shade(1.16));cover.addColorStop(.48,shade(.899));cover.addColorStop(1,shade(.78))
+  g.globalAlpha=.683*cloud;g.fillStyle=cover;g.fillRect(0,0,1,1)
+  g.setTransform(C.width/W,0,0,C.height/H,0,0)
+  g.strokeStyle='#e4f3ff'
+  precipitation(streak)
+  g.restore()
+ }
  function drawForm(o,p,reflected){
   const span=o.span*zoom/Math.pow(unproject(settings[o.i][0],settings[o.i][1]),.59)
   const y=reflected?p.y+o.high*ce*zoom:p.y
@@ -825,6 +970,7 @@ function canvasView(){
   const lift=h=>g.translate(-h*ce/se*sa,-h*ce/se*ca)
   lift(-depth)
   floor()
+  if(weather.cloud>0)backgroundWeather()
   g.fillStyle='#52948d';g.fill(outline,'evenodd')
   g.lineWidth=6;g.strokeStyle='#4b7c74';g.stroke(outline)
   const glass=lit([119,181,170],[124,172,150],[83,158,164],[56,141,159])
@@ -971,6 +1117,7 @@ let slowFrames=0
 function frame(ms){
  lightStart??=ms
  lighting((ms-lightStart)*.001)
+ weatherAt((ms-lightStart)*.001)
  if(!orthographic&&last>0&&!document.hidden){
   slowFrames=ms-last>58?slowFrames+1:Math.max(0,slowFrames-1)
   if(slowFrames>11){
