@@ -1,4 +1,9 @@
-<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no"><title>Confluence — Orbit</title>
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no"><title>Saigon River - Audio Artifact</title>
+<link rel="canonical" href="https://bluefinsia.github.io/saigon-river-audio-artifact/">
+<meta property="og:title" content="Saigon River - Audio Artifact">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://bluefinsia.github.io/saigon-river-audio-artifact/">
+<meta name="twitter:title" content="Saigon River - Audio Artifact">
 <link rel="icon" href="data:,"><style>
 *{box-sizing:border-box;touch-action:none;user-select:none}
 body{margin:0;background:#d9ccc7;color:#244840;overflow:hidden;font:14px Arial}
@@ -25,7 +30,7 @@ canvas{cursor:grab}
 @media(max-width:530px){header{gap:7px}button{width:39px;height:39px}}
 </style>
 <canvas aria-label="River instrument. Drag sculptures together to play both sounds. Drag the background to orbit. Space pauses the camera. Keys 1 through 8 nudge individual sculptures."></canvas>
-<header><h1>Confluence</h1>
+<header><h1>Saigon River</h1>
 <button id=orbit aria-label="Pause camera orbit" title="Pause camera orbit (Space)"><svg viewBox="0 0 24 24"><path id="pauseIcon" d="M8.5 6v12M15.5 6v12" stroke-width="2.7"/><path id="playIcon" d="M8 5L19 12L8 19Z" style="display:none" /></svg></button>
 <button id=sound aria-label="Enable sound"><svg viewBox="0 0 24 24"><path d="M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 10v4"/><path id=slash d="M3 3L21 21" stroke="#eee" stroke-width="4"/><path id=cut d="M3 3L21 21"/></svg></button>
 <button id=full aria-label="Toggle fullscreen"><svg viewBox="0 0 24 24"><path d="M3 9V4H8M16 4h5v5M3 15v5h5m8 0h5v-5"/></svg></button></header>
@@ -82,7 +87,7 @@ function ripple(o){waves.push({x:o.x,y:o.y,age:0})}
 // Only new contacts trigger audio. Both recordings share a start time.
 // Per-recording mix in dB, before the existing master compressor.
 // Leave space for the long city and gravity recordings behind the shorter sounds.
-const trimDB={C02:0,C03:2.25,C05:.75,C07:-4,C08:-8.25,C09:-1.15,C10:-5.6,C11:-.35}
+const trimDB={C02:0,C03:2.25,C05:.75,C07:-4,C08:-8.25,C09:-5.15,C10:-5.6,C11:2.65}
 const playing=new Map()
 let pending=[]
 function playContact(a,b,v){
