@@ -80,6 +80,10 @@ full.onclick=()=>document.fullscreenElement?document.exitFullscreen():document.d
 let waves=[]
 function ripple(o){waves.push({x:o.x,y:o.y,age:0})}
 // Only new contacts trigger audio. Both recordings share a start time.
+// Per-recording mix in dB, before the existing master compressor.
+// Leave space for the long city and gravity recordings behind the shorter sounds.
+const trimDB={C02:0,C03:2.25,C05:.75,C07:-4,C08:-8.25,C09:-1.15,C10:-5.6,C11:-.35}
+const playing=new Map()
 let pending=[]
 function playContact(a,b,v){
  ripple(a);ripple(b)
@@ -87,28 +91,26 @@ function playContact(a,b,v){
  const batch=pending
  for(const o of [a,b])batch.push({id:o.clip,pan:Math.min(1,Math.max(-1,(screen(o).x/W*2-1)*.83)),level:v})
  if(batch.length!==2)return
- const epoch=muting,hitAt=ac.currentTime,hitWall=performance.now()
+ const epoch=muting
  queueMicrotask(()=>{
   pending=[]
   samplesReady.then(()=>{
    if(!on||epoch!==muting)return
-   const now=ac.currentTime,when=now+.008
-   // Count from contact, including any remaining sample decode time.
-   // The master compressor has six milliseconds of look-ahead.
-   const cutoff=Math.min(hitAt+5,now+5-(performance.now()-hitWall)*.001)-.006
-   if(cutoff<=when)return
+   const when=ac.currentTime+.008
    for(const {id,pan,level} of batch){
     const source=ac.createBufferSource(),gain=ac.createGain(),stereo=ac.createStereoPanner()
     source.buffer=buffers.get(id)
-    gain.gain.value=level
+    // A new layer plays a little softer while the previous takes ring out.
+    const layers=playing.get(id)||0
+    gain.gain.value=level*10**(trimDB[id]/20)/Math.sqrt(1+.5*layers)
+    playing.set(id,layers+1)
     stereo.pan.value=pan
     source.connect(gain).connect(stereo).connect(bus)
-    source.onended=()=>{source.disconnect();gain.disconnect();stereo.disconnect()}
-    const end=Math.min(cutoff,when+source.buffer.duration)
-    gain.gain.setValueAtTime(level,Math.max(when,end-.075))
-    gain.gain.linearRampToValueAtTime(0,end)
-    source.start(when,0,end-when)
-    source.stop(end)
+    source.onended=()=>{
+     playing.set(id,playing.get(id)-1)
+     source.disconnect();gain.disconnect();stereo.disconnect()
+    }
+    source.start(when)
    }
   })
  })
