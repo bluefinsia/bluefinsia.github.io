@@ -1,0 +1,856 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07101e">
+<link rel="icon" href="data:,">
+<title>Dandelion — An ASCII wish</title>
+<style>
+  * { box-sizing: border-box }
+  :root {
+    color-scheme: dark;
+    --paper: #f5f3e9;
+    --muted: #b2c1ce;
+    --gutter: clamp(26px,3.85vw,82px);
+    --top: max(clamp(26px,5.1vh,68px),env(safe-area-inset-top));
+    --bottom: max(clamp(28px,5vh,64px),calc(env(safe-area-inset-bottom) + 12px));
+    --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    --serif: "Times New Roman", Times, "Liberation Serif", serif;
+  }
+  html, body { width:100%; height:100%; margin:0; overflow:hidden }
+  body {
+    background: #050c16; color:var(--paper);
+    font: 14px/1.4 "Helvetica Neue", Arial, sans-serif;
+    -webkit-user-select:none; user-select:none;
+    -webkit-tap-highlight-color:transparent;
+    -webkit-font-smoothing: antialiased;
+  }
+  main {
+    position:absolute; inset:0; isolation:isolate;
+    background:
+      radial-gradient(ellipse 48% 66% at 48% 44%, #21425687 0%, #132e4280 44%,transparent 91%),
+      radial-gradient(ellipse 88% 84% at 68% 13%, #13293a95 0%, transparent 73%),
+      radial-gradient(ellipse 80% 83% at 28% 80%, #131d34a6, transparent 78%),
+      #040b15;
+  }
+  canvas { width:100%; height:100%; display:block; position:absolute; inset:0; pointer-events:none }
+  #flower { touch-action:none; cursor:grab; pointer-events:auto; outline:none }
+  #flower:active { cursor:grabbing }
+  #bloom { opacity:.82 }
+  h1,h2,p { margin:0 }
+  header { position:absolute; left:var(--gutter); top:var(--top); pointer-events:none }
+  h1,h2 { font: normal clamp(40px,3.6vw,62px)/.98 var(--serif); letter-spacing:-.045em }
+  .latin { margin:12px 0 0 2px; font: 11px/1.3 var(--mono); letter-spacing:.17em; text-transform:uppercase; color:#abbecf }
+  .tools { display:flex; gap:12px; position:absolute; top:var(--top); right:var(--gutter) }
+  button { display:inline-flex; align-items:center; justify-content:center; padding:0; margin:0; cursor:pointer; border:none; color:inherit; font:inherit; background:none; touch-action:manipulation }
+  button, input { transition:color .2s, background-color .2s, box-shadow .2s, border-color .2s, transform .2s }
+  button:focus-visible, input:focus-visible { outline: 2px solid #b9dff8; outline-offset: 5px }
+  svg { width:20px; height:20px; display:block; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round; flex:none }
+  [hidden] { display:none !important }
+  .round { border:1px solid #caddef45; border-radius:50%; width:44px; height:44px; color:#e0e8ed; background:#0b182323 }
+  .round svg { width:19px; height:19px }
+  .round:active, #wish:active { transform:scale(.96) }
+  footer { position:absolute; bottom:var(--bottom); left:var(--gutter); right:var(--gutter); display:flex; justify-content:space-between; align-items:flex-end; pointer-events:none; color:var(--muted); line-height:1.25; font-size:13px }
+  .help { display:grid; gap:12px }
+  .help span, .wind-label { display:flex; align-items:center; gap:10px }
+  .help svg, .wind-label svg { color:#cedae4; width:19px; height:19px }
+  .wind { pointer-events:auto; width:172px; display:flex; flex-direction:column; gap:11px }
+  .wind-label { color:#dfe6e9; letter-spacing:.015em }
+  output { margin-left:auto; font:12px/1.2 var(--mono); color:var(--muted) }
+  input[type=range] {
+    --wind:28%; display:block; appearance:none; -webkit-appearance:none;
+    width:100%; height:30px; margin:0 0 -8px; cursor:pointer;
+    background:linear-gradient(to right, #ecf3ed var(--wind), #bdcddd4d var(--wind)) center/100% 2px no-repeat; border-radius:2px; touch-action:pan-y;
+  }
+  input::-webkit-slider-thumb { -webkit-appearance:none; width:12px; height:12px; background:#f2f5ee; box-shadow:0 0 11px #d6eff966; border-radius:50% }
+  input::-moz-range-thumb { width:12px; height:12px; background:#f2f5ee; border:0; box-shadow:0 0 11px #d6eff966; border-radius:50% }
+  .wishing { position:absolute; bottom:calc(var(--bottom) - 10px); left:50%; transform:translateX(-50%); display:grid; justify-items:center; gap:7px; white-space:nowrap }
+  #wish {
+    width:186px; height:54px; border-radius:40px; gap:11px; background:var(--paper); color:#13212d; font-size:15px; font-weight:500;
+    box-shadow:0 4px 22px #0002, 0 0 30px #c7ecff16, inset 0 1px 0 #fff;
+  }
+  #wish svg { width:21px; height:21px; stroke-width:1.6 }
+  #mic { font-size:13px; gap:7px; color:#beccd9; height:34px; padding:0 10px; border-radius:20px }
+  #mic svg { width:16px; height:16px }
+  #mic[aria-pressed=true] { color:#fff2c2; background:#0e2030bd; box-shadow:0 0 0 1px #ffe6ad40, 0 0 var(--level,0px) #ffe6ad55 }
+  #notice { position:absolute; left:50%; bottom:calc(100% + 14px); transform:translateX(-50%); width:max-content; max-width: min(330px,90vw); white-space:normal; text-align:center; font-size:13px; color:#e4ecf4; background:#091827ef; padding:10px 14px; border:1px solid #c1d8e529; border-radius:15px }
+  #notice:empty { display:none }
+  dialog { margin:auto; max-width:min(420px,90vw); padding:38px 34px 32px; background:#0f2031f7; color:var(--paper); border:1px solid #cee1f335; border-radius:24px; box-shadow:0 18px 60px #0005 }
+  dialog::backdrop { background:#03081299; backdrop-filter:blur(8px) }
+  dialog .round { position:absolute; right:20px; top:20px; width:36px; height:36px }
+  dialog h2 { font-size:36px; margin-bottom:22px }
+  dialog p { font-size:15px; line-height:1.6; color:#c7d5e1; margin-top:14px }
+  dialog strong { font-weight:500; color:#fff6df }
+  @media (hover:hover) {
+    .round:hover { color:#fff; background:#e7f2ff16; border-color:#ecf3ff99 }
+    #wish:hover { background:#fffef8; box-shadow:0 0 34px #ceeafa45; transform:translateY(-2px) }
+    #mic:hover { color:white }
+  }
+  @media (max-width:740px) and (orientation:portrait) {
+    :root { --gutter:clamp(18px,5.4vw,34px); --top:max(28px,calc(env(safe-area-inset-top) + 12px)); --bottom:max(24px,calc(env(safe-area-inset-bottom) + 8px)) }
+    h1 { font-size:clamp(32px,8.5vw,42px) }
+    .latin { font-size:9px; letter-spacing:.12em; margin:9px 0 0 1px }
+    .tools { gap:7px }
+    .round { width:38px; height:38px }
+    .round svg { width:17px; height:17px }
+    .wishing { bottom:calc(var(--bottom) + 66px) }
+    #wish { height:50px; width:174px }
+    .help, .wind { gap:7px }
+    footer { font-size:12px }
+    .wind { width:min(37vw,170px) }
+    .wind-label, .help span { gap:7px }
+    output { font-size:11px }
+    .help svg, .wind-label svg { width:17px; height:17px }
+    input[type=range] { margin-bottom:-7px }
+  }
+  @media (max-width:359px) {
+    .round { width:34px; height:34px }
+    .tools { gap:5px }
+    .latin { font-size:8px }
+    #wish { height:46px; width:160px }
+    .wind-label, .help span { gap:5px }
+  }
+  @media (max-height:675px) and (orientation:portrait) {
+    :root { --top:20px; --bottom:17px }
+    .wishing { bottom:calc(var(--bottom) + 62px); gap:3px }
+    #wish { height:44px }
+  }
+  @media (max-height:540px) and (orientation:landscape), (max-width:740px) and (orientation:landscape) {
+    :root { --gutter:max(22px,env(safe-area-inset-left)); --top:20px; --bottom:max(22px,env(safe-area-inset-bottom)) }
+    h1 { font-size:32px }
+    .latin { font-size:8px; margin-top:7px }
+    .tools { gap:7px }
+    .round { width:36px; height:36px }
+    .help, .wind { gap:6px }
+    .wind { width:130px }
+    .wishing { gap:3px }
+    #wish { width:148px; height:42px; font-size:14px; gap:8px }
+    #mic,footer { font-size:12px }
+    #mic { height:29px }
+  }
+  @media (max-width:510px) and (orientation:landscape) {
+    .help { display:none }
+    .wind { margin-left:auto; width:112px }
+    .wishing { transform:none; left:var(--gutter) }
+    .tools { gap:5px }
+  }
+  @media (max-height:500px) {
+    dialog { padding:26px }
+    dialog p { font-size:14px; line-height:1.42 }
+  }
+</style>
+</head>
+<body>
+<main>
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <canvas id="bloom" aria-hidden="true"></canvas>
+  <canvas id="flower" role="img" aria-label="A dandelion drawn with ASCII characters. Drag or use the arrow keys to orbit. Pinch, scroll or use plus and minus to zoom. Double-click to reset the view."></canvas>
+  <header>
+    <h1>Dandelion</h1>
+    <p class="latin">Taraxacum officinale</p>
+  </header>
+  <nav class="tools" aria-label="Scene controls">
+    <button class="round" id="pause" title="Pause motion" aria-label="Pause motion">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><g stroke-width="2.6"><path d="M8 5.5v13M16 5.5v13"/></g><path hidden d="M6.5 4.5 19 12 6.5 19.5Z"/></svg>
+    </button>
+    <button class="round" id="info" title="About this flower" aria-label="About this flower" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path stroke-width="2.4" d="M12 7.5h0"/></svg>
+    </button>
+    <button class="round" id="expand" title="Enter fullscreen" aria-label="Enter fullscreen">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><path hidden d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/></svg>
+    </button>
+  </nav>
+  <footer>
+    <div class="help">
+      <span><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="10.3" ry="5.4" transform="rotate(-32 12 12)"/><circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none"/><circle cx="17.5" cy="6" r="2.2" fill="currentColor" stroke="none"/></svg>Drag to orbit</span>
+      <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="2" width="13" height="20" rx="6.5"/><path d="M12 6v4"/></svg><span id="zoomHint">Scroll to zoom</span></span>
+    </div>
+    <label class="wind" for="wind">
+      <span class="wind-label">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h9a3 3 0 1 0-3-3M2 12h17a2.6 2.6 0 1 0-2.6-2.6M5 16h9a3 3 0 1 1-3 3"/></svg>
+        Wind <output id="speed" for="wind">1.4 m/s</output>
+      </span>
+      <input type="range" min="0" max="5" step="0.1" value="1.4" id="wind" aria-label="Wind speed">
+    </label>
+  </footer>
+  <div class="wishing">
+    <button id="wish">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3C9 9 8 10 2 11c6 1 7 2 8 8 1-6 2-7 8-8-6-1-7-2-8-8ZM19 2v6m-3-3h6m-4 11v5m-2.5-2.5h5"/><path hidden d="M3 10a9 9 0 1 1 1 7M3 4v6h6"/></svg>
+      <span>Make a wish</span>
+    </button>
+    <button id="mic" aria-pressed="false" title="Enable the microphone, then blow gently">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 1 0 14 0M12 18v4m-3 0h6"/></svg>
+      <span>Enable mic to blow</span>
+    </button>
+    <p role="status" id="notice"></p>
+  </div>
+  <dialog aria-labelledby="aboutTitle">
+    <button class="round" id="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+    <h2 id="aboutTitle">Dandelion</h2>
+    <p>Each tiny parachute carries a seed. Tap <strong>Make a wish</strong> or enable the mic and blow gently toward your device. The flower grows back after each wish.</p>
+    <p>Your breath is detected on this device. Audio is never recorded or sent anywhere.</p>
+    <p>Drag to orbit, pinch or scroll to zoom, and double-click or double-tap to reset the view. You can also use the arrow keys, +, − and Home.</p>
+    <p><strong>83,597 points</strong> form the flower in 3D. A depth buffer keeps the nearest point in each cell. Light determines its ASCII character and color.</p>
+  </dialog>
+</main>
+<script>
+'use strict';
+(() => {
+const $ = id => document.getElementById(id);
+const canvas = $('flower'), ctx = canvas.getContext('2d',{willReadFrequently:true});
+const sky = $('sky'), stars = sky.getContext('2d');
+const bloom = $('bloom'), glow = bloom.getContext('2d',{willReadFrequently:true});
+const {sin, cos, sqrt, PI, max, min, abs, floor, round, exp} = Math;
+const TAU = 2*PI, golden = PI*(3-sqrt(5));
+const clamp = (x,l=0,h=1) => min(h,max(l,x));
+const mix = (a,b,t) => a+(b-a)*t;
+function ease(t) { t=clamp(t); return t*t*(3-2*t); }
+let state = 731983;
+function rand() { state = Math.imul(1664525,state) + 1013904223 >>> 0; return state/4294967296; }
+function signed() { return 2*rand()-1; }
+
+// A flower is a set of rigid seed assemblies in local coordinates, plus
+// the receptacle, reflexed bracts and curved stalk in object coordinates.
+const COUNT=83597, PER_SEED=400, HEAD=176, FREE=9;
+const SILK=0, GOLD=1, GREEN=2, FILAMENT=3, HUB=4;
+const x=new Float32Array(COUNT), y=x.slice(), z=x.slice(), light=x.slice();
+const material=new Uint8Array(COUNT);
+const seeds=[];
+let used=0;
+function dot(px,py,pz,tone,power) {
+  x[used]=px; y[used]=py; z[used]=pz; material[used]=tone; light[used++]=power;
+}
+for(let i=0;i<HEAD+FREE;i++) {
+  // Fibonacci spiral over a sphere with a small opening for the stem.
+  const ny=1-1.945*((i%HEAD)+rand()*.8)/HEAD, r=sqrt(max(0,1-ny*ny));
+  const a=golden*i+.095*signed(), nx=r*cos(a), nz=r*sin(a);
+  const length=.81+.05*signed(), w=.142+.029*signed();
+  const seed={start:used, nx,ny,nz,a,length,phase:rand()*TAU,shine:.82+.22*rand(),
+              drift:signed(), flight:null, born:-100};
+  seeds.push(seed);
+  // Ribbed, tapering achene.
+  for(let j=0;j<32;j++) {
+    const t=j/32, b=2.39*j, rad=.014*sin(PI*t);
+    dot(rad*cos(b),.138+t*.132,rad*sin(b),GOLD,.37+.45*rand());
+  }
+  // Long thin beak.
+  const bend=.01*signed();
+  for(let j=0;j<54;j++) {
+    const t=j/54;
+    dot(bend*sin(PI*t),mix(.257,length,t),.003*sin(PI*t),FILAMENT,.47+.165*t+.156*rand());
+  }
+  // Shining joint where the parachute opens.
+  for(let j=0;j<6;j++) dot(.008*signed(),length+.008*signed(),.008*signed(),HUB,1+rand()*.22);
+  // Umbrella of silky hairs, each with its own lift, taper and curl.
+  for(let j=0;j<22;j++) {
+    const b=j*golden+rand()*.36, radius=w*(.58+.54*rand());
+    const height=.145+.046*signed()-.32*(radius-w);
+    const curl=signed()*.019, intensity=.69+.31*rand();
+    for(let k=0;k<14;k++) {
+      const t=(k+rand()*.8+.2)/14, u=radius*t, v=curl*t*t;
+      dot(u*cos(b)-v*sin(b),length+height*t*(1.18-.18*t),u*sin(b)+v*cos(b),
+          SILK,intensity*(.495+.68*(1-t)**3+rand()*.19+.21*t**5));
+    }
+  }
+}
+const centerStart=used;
+for(let j=0;j<2700;j++) {
+  const b=j*golden, h=1-2*j/2700, r=sqrt(1-h*h), d=.151+.008*signed();
+  const side=r*cos(b);
+  dot(d*side, d*h*.93, d*r*sin(b), GOLD,.49+.23*h-.14*side+.27*signed());
+}
+
+for(let i=0;i<11;i++) {
+  const a=i*golden, size=.23+.14*rand();
+  for(let j=0;j<120;j++) {
+    const t=rand(), r=.065+size*t*.42+.06*sin(PI*t), u=.04*(1-t)*signed();
+    dot(r*cos(a)-u*sin(a),-.084-t*size,r*sin(a)+u*cos(a),GREEN,.35+.4*rand()-.2*t);
+  }
+}
+
+while(used<COUNT) {
+  const a=rand()*TAU, t=rand(), v=.077+t*3.85;
+  const r=.036+.018*exp(-t*31)+.012*t;
+  dot(r*cos(a)+v*v*.038,-v,r*sin(a)+.045*sin(v*1.4),GREEN,
+      .54+.33*cos(a-2.65)+.13*signed()+.04*sin(a*11));
+}
+if(used!==COUNT || centerStart!==(HEAD+FREE)*PER_SEED) throw Error('Cloud size mismatch');
+
+// Build the type palette once using only printable ASCII. Every cell in
+// the atlas is a single text glyph at the current screen pixel density.
+const ramps=[
+  '...,,.::+~+*x*X#@', // silk
+  '..,:;!+rxnox%#@#@', // seed
+  '..,:!;|i!lvI1X#%#', // stem
+  '..,,.::;+~+*+x=X#', // beaks
+  '...,::=+**x*#@%%@'  // knots
+];
+const tones=[
+ [[64,92,107],[163,196,218],[234,246,255],[255,255,246]],
+ [[111,68,38],[191,125,57],[255,194,100],[255,241,184]],
+ [[35,65,67],[71,125,107],[139,186,129],[220,229,169]],
+ [[74,95,115],[135,172,180],[238,224,190],[255,253,237]],
+ [[129,148,159],[220,210,183],[255,238,191],[255,254,236]]
+];
+const N=32, atlas=document.createElement('canvas');
+let width,height,ratio,radius,cx,cy,cellX,cellY,cols,rows,tile,half;
+let depth, mark, gx, gy, stamp, active, pixels, raster, visibility;
+const letters=[];
+let time=0, yaw=0, pitch=0, zoom=1, targetZoom=1, wind=1.4, breeze=0;
+let paused=matchMedia('(prefers-reduced-motion: reduce)').matches, vx=0, vy=0;
+let wishTime=-100, returning=false, wake=0;
+const particles=Array.from({length:700},() => ({
+  x:rand(),y:rand(),speed:.15+rand(),size:rand()**3,phase:TAU*rand(),warm:rand()<.18
+}));
+function makeType(size) {
+  half=Math.ceil(size*.81*ratio); tile=half*2;
+  atlas.width=tile*N; atlas.height=tile*ramps.length;
+  const a=atlas.getContext('2d',{willReadFrequently:true});
+  a.textAlign='center'; a.textBaseline='middle';
+  for(let k=0;k<ramps.length;k++) for(let i=0;i<N;i++) {
+    const lum=i/(N-1), glyph=ramps[k][round(lum*(ramps[k].length-1))];
+    const step=lum*2.999, l=floor(step);
+    const color=tones[k][l].map((v,j)=>round(mix(v,tones[k][l+1][j],step-l)));
+    a.font=(lum>.79?'bold ':'')+round(size*ratio*(.80+.19*lum))+'px "Liberation Mono",Menlo,Consolas,monospace';
+    a.fillStyle='rgba('+color.join(',')+','+min(1,.43+lum)+')';
+    a.fillText(glyph,(i+.5)*tile,(k+.5)*tile+ratio*.5);
+  }
+  // Cache the inked pixels of each glyph. Blitting these directly avoids
+  // thousands of canvas draw calls and leaves transparent margins free.
+  const ink=a.getImageData(0,0,atlas.width,atlas.height).data;
+  const rgba=new Uint32Array(ink.buffer);
+
+  for(let i=0;i<ramps.length*N;i++) {
+    const offsets=[],colors=[];
+    const from=(i/N|0)*tile*atlas.width+(i%N)*tile;
+    for(let v=0;v<tile;v++) for(let u=0;u<tile;u++) {
+      const at=from+v*atlas.width+u;
+      if(ink[4*at+3]<4) continue;
+      offsets.push(v*canvas.width+u); colors.push(rgba[at]);
+    }
+    letters[i]={offsets:Int32Array.from(offsets),colors:Uint32Array.from(colors)};
+  }
+}
+// Dim the scene locally behind labels, including when zoomed in.
+function shadeControls() {
+  visibility=new Float32Array(cols*rows).fill(1);
+  const fade=clamp(radius*.16,18,55);
+  for(const ui of document.querySelectorAll('header,.tools,.help,.wind,.wishing')) {
+    const box=ui.getBoundingClientRect();
+    const l=max(0,floor((box.left-fade)/cellX)), r=min(cols,(box.right+fade)/cellX);
+    const t=max(0,floor((box.top-fade)/cellY)), b=min(rows,(box.bottom+fade)/cellY);
+    for(let j=t;j<b;j++) for(let i=l;i<r;i++) {
+      const px=(i+.5)*cellX, py=(j+.5)*cellY;
+      const dx=max(box.left-px,px-box.right,0), dy=max(box.top-py,py-box.bottom,0);
+      const slot=j*cols+i;
+      visibility[slot]=min(visibility[slot],.21+.79*ease(sqrt(dx*dx+dy*dy)/fade));
+    }
+  }
+}
+function resize() {
+  width=max(1,canvas.clientWidth); height=max(1,canvas.clientHeight);
+  ratio=min(devicePixelRatio||1, 2.5, 3000/max(width,height));
+  const mobile=width<=740 && height>=width, short=height<=540 && !mobile;
+  radius=min(width*(mobile ? .416 : .38),height*(short ? .305 : .327));
+  if(mobile) radius=min(radius,(height-242)*.437);
+  if(short) radius=min(radius,(height-115)*.43);
+  radius=max(1,radius);
+  cx=width*.493; cy=height*(short ? .395 : mobile ? (height<=675 ? .408 : .431) : .434);
+  for(const c of [sky,canvas]) {
+    c.width=round(width*ratio); c.height=round(height*ratio);
+  }
+  bloom.width=round(width/4); bloom.height=round(height/4);
+  glow.imageSmoothingQuality='low';
+  if('filter' in glow) glow.filter='blur(1.6px)';
+  else bloom.style.filter='blur(6.5px)';
+  const size=clamp(radius/32,5.9,10);
+  cellX=size*.415; cellY=size*.553;
+  cols=Math.ceil(width/cellX); rows=Math.ceil(height/cellY);
+  const n=cols*rows;
+  depth=new Float32Array(n); mark=new Uint32Array(min(n,COUNT));
+  gx=new Int32Array(n); gy=new Int32Array(n); stamp=new Uint8Array(n);
+  raster=ctx.createImageData(canvas.width,canvas.height);
+  pixels=new Uint32Array(raster.data.buffer);
+  makeType(size);
+  shadeControls();
+  stars.setTransform(ratio,0,0,ratio,0,0);
+  render();
+}
+function drawSky() {
+  stars.clearRect(0,0,width,height);
+  stars.textAlign='center'; stars.textBaseline='middle';
+  const count=clamp(round(width*height/2540),132,particles.length);
+  for(let i=0;i<count;i++) {
+    const p=particles[i];
+    const px=((p.x+breeze*p.speed*.0017+1)%1)*width;
+    const py=((p.y+time*p.speed*.0013+1)%1)*height+sin(time*.37+p.phase)*7;
+    const b=(.38+.16*sin(p.phase*3+time*p.speed)+.2*p.size);
+    stars.globalAlpha=b;
+    stars.font=(p.size>.9?'11':p.size>.65?'9':'8')+'px monospace';
+    stars.fillStyle=p.warm?'#ffdd98':'#a8cee5';
+    stars.fillText(p.size>.956?'+':p.size>.91?'*':'.',px,py);
+  }
+  stars.globalAlpha=1;
+}
+
+// Euler rotation of the plant, followed by an independent orbit camera.
+let m00,m01,m02,m10,m11,m12,m20,m21,m22, scale,ox,oy, gust;
+function camera() {
+  const swing=sin(time*.75)*.014+sin(time*1.61+1)*.006;
+  const roll=.38+swing*wind-gust*.052, lean=.18+sin(time*.59)*wind*.007;
+  const a=cos(yaw), b=sin(yaw), c=cos(pitch), d=sin(pitch);
+  const e=cos(roll), f=sin(roll), g=cos(lean), h=sin(lean);
+  m00=a*e+b*h*f; m01=-a*f+b*h*e; m02=b*g;
+  m10=c*g*f+d*(b*e-a*h*f); m11=c*g*e-d*(b*f+a*h*e); m12=-c*h-d*a*g;
+  m20=d*g*f+c*(-b*e+a*h*f); m21=d*g*e+c*(b*f+a*h*e); m22=-d*h+c*a*g;
+  scale=radius*zoom;
+  ox=cx+scale*(-swing*wind+gust*.096)*a; oy=cy+scale*sin(time*.81)*wind*.004;
+}
+// Project each point into a screen bin and keep only the nearest sample.
+// Save its sub-cell position as well, so rotation doesn't snap to the grid.
+function project(start,end,tx,ty,tz,xx,xy,xz,yx,yy,yz,zx,zy,zz,gain,hair,alpha) {
+  const focal=6.5*scale;
+  for(let i=start;i<end;i++) {
+    const px=x[i],py=y[i],pz=z[i];
+    const near=tz+px*zx+py*zy+pz*zz;
+    if(near>5.95) continue;
+    const mag=focal/(6.5-near);
+    const sx=ox+(tx+px*xx+py*xy+pz*xz)*mag;
+    const sy=oy-(ty+px*yx+py*yy+pz*yz)*mag;
+    if(sx<0 || sx>=width || sy<0 || sy>=height) continue;
+    const slot=(sy/cellY|0)*cols+(sx/cellX|0);
+    if(near<=depth[slot]) continue;
+    const mat=material[i];
+    let lum=light[i]*(mat===SILK?hair:gain);
+    if(mat===GREEN) lum*=1-.51*clamp((sy/height-.66)*3.1);
+    if(mat===SILK && lum<.96 && (i*13%31)*(.018+.026*abs(zy))>lum) continue;
+    lum*=alpha*visibility[slot];
+    if(lum<.055) continue;
+    if(depth[slot]===-Infinity) mark[active++]=slot;
+    depth[slot]=near;
+    gx[slot]=round(sx*ratio)-half; gy[slot]=round(sy*ratio)-half;
+    stamp[slot]=mat*N+min(N-1,lum*N|0);
+  }
+}
+function drawFlower() {
+  pixels.fill(0);
+  depth.fill(-Infinity); active=0;
+  camera();
+  project(centerStart,COUNT,0,0,0,m00,m01,m02,m10,m11,m12,m20,m21,m22,1,1,1);
+  for (let i=0;i<seeds.length;i++) {
+    const q=seeds[i];
+    if(i>=HEAD) { drawDrifter(q,i-HEAD); continue; }
+    if(q.flight && time>=q.flight.at) { drawFlight(q); continue; }
+    const age=time-q.born, size=.03+.97*ease(age/1.45);
+    if(age<0) continue;
+    const wobble=.016*sin(q.phase+time*1.7)*wind;
+    const dx=q.nx+wobble, dy=q.ny, dz=q.nz;
+    const ax=m00*dx+m01*dy+m02*dz, ay=m10*dx+m11*dy+m12*dz, az=m20*dx+m21*dy+m22*dz;
+    const sun=clamp(.95+.068*ay-.064*ax+.22*az,.45,1.2)*q.shine;
+    const spread=1.1-.25*abs(az)**2;
+    seedPose(q,ax,ay,az, .14*(1-size)*ax,.14*(1-size)*ay,.14*(1-size)*az,
+             size,sun*1.06,sun*spread*1.18,ease(age/.75));
+  }
+  for(let i=0;i<active;i++) {
+    const n=mark[i], letter=letters[stamp[n]], left=gx[n], top=gy[n];
+    if(left<0 || top<0 || left+tile>canvas.width || top+tile>canvas.height) continue;
+    const base=top*canvas.width+left, offsets=letter.offsets, colors=letter.colors;
+    for(let j=0;j<offsets.length;j++) {
+      const p=base+offsets[j], ink=colors[j];
+      if(ink>pixels[p]) pixels[p]=ink;
+    }
+  }
+  ctx.putImageData(raster,0,0);
+  glow.clearRect(0,0,bloom.width,bloom.height);
+  glow.drawImage(canvas,0,0,bloom.width,bloom.height);
+}
+function seedPose(q,ax,ay,az,tx,ty,tz,s,gain,hair,alpha) {
+  // A fixed tangent on the head keeps the fine hairs locked to the model.
+  let ux,uy,uz;
+  if(q.start<HEAD*PER_SEED && (!q.flight || time<=q.flight.at)) {
+    const a=-sin(q.a), c=cos(q.a);
+    ux=m00*a+m02*c; uy=m10*a+m12*c; uz=m20*a+m22*c;
+  } else {
+    const h=1/sqrt(ay*ay+ax*ax+.00001);
+    ux=ay*h; uy=-ax*h; uz=0;
+  }
+  const f=s*(1+.97*(1-s));
+  const rx=uy*az-uz*ay, ry=uz*ax-ux*az, rz=ux*ay-uy*ax;
+  project(q.start,q.start+PER_SEED,tx,ty,tz,
+    f*ux,s*ax,f*rx, f*uy,s*ay,f*ry, f*uz,s*az,f*rz, gain,hair,alpha);
+}
+// Background seeds are part of the same point budget. Their parachutes
+// bob and tip as they cross different layers of air.
+const lanes=[
+ [.075,.35,.31,.65], [.225,.59,.21,.83], [.118,.78,.34,.94],
+ [.716,.208,.31,.87], [.787,.34,.43,1.0], [.884,.14,.22,.69],
+ [.94,.56,.28,.81], [.76,.727,.225,.72], [.259,.173,.225,.73]
+];
+function drawDrifter(q,i) {
+  const l=lanes[i], w=q.phase, t=time*.65+w;
+  const xp=(l[0]+breeze*(.004+i%3*.0017)+.025*q.drift*sin(yaw)+1.18)%1.18;
+  const yp=l[1]+.036*sin(t*.83)+.028*sin(t*.52)+.024*q.drift*sin(pitch);
+  const k=l[2]*min(1,240/radius);
+  const tx=(xp*width-cx)/scale, ty=(cy-yp*height)/scale;
+  const a=.53*sin(t)+.42+.16*sin(2.1*t)-(i===0||i===1||i===8?1.24:0);
+  const dx=sin(a),dy=cos(a),dz=.19*sin(w+t*.28);
+  const margin=min(yp*height-68,(1-yp)*height-72);
+  const fade=clamp((1.05-xp)*9)*clamp(xp*15)*clamp((Math.hypot(tx,ty)-.98)*5)*clamp(margin/35);
+  if(fade<.01) return;
+  seedPose(q,dx,dy,dz,tx-k*.5*dx,ty-k*.5*dy,0,k,.97,1.28,l[3]*fade);
+}
+function release(q,at,wish) {
+  q.flight={at, wish, u:rand(), v:signed(), w:signed(), yaw, pitch, breeze, life:5+rand()*2.5};
+}
+function drawFlight(q) {
+  const f=q.flight, t=time-f.at;
+  if(t>f.life) {
+    if(!wishing) { q.flight=null; q.born=time+.1; }
+    return;
+  }
+  const ax=m00*q.nx+m01*q.ny+m02*q.nz;
+  const ay=m10*q.nx+m11*q.ny+m12*q.nz;
+  const az=m20*q.nx+m21*q.ny+m22*q.nz;
+  const free=ease(t/1.45), p=1-exp(-t*1.35), a=q.phase+time*1.4;
+  const power=f.wish?1:.42;
+  const gustX=(.64+f.u*1.34)*power*p+.125*(breeze-f.breeze);
+  const gustY=(.53+f.w*.88)*power*p+.36*sin(1.23*t+q.phase)*p+.28*t-.098*t*t;
+  // Rotate the launch vector with the camera as it orbits in flight.
+  const spin=yaw-f.yaw, rise=gustY*cos(f.pitch)+p*f.v*sin(f.pitch);
+  const along=p*f.v*cos(f.pitch)-gustY*sin(f.pitch);
+  const tx=gustX*cos(spin)+along*sin(spin), travel=along*cos(spin)-gustX*sin(spin);
+  const ty=rise*cos(pitch)-travel*sin(pitch), tz=rise*sin(pitch)+travel*cos(pitch);
+  const k=1-(.49+.28*f.u)*free;
+  const angle=.44+.36*sin(a)+f.v*.62;
+  let dx=mix(ax,sin(angle),free),dy=mix(ay,cos(angle),free),dz=mix(az,.13*sin(a),free);
+  const norm=max(.01,Math.hypot(dx,dy,dz));
+  dx/=norm; dy/=norm; dz/=norm;
+  const boost=(f.wish?1.52:.82)*p;
+  const px=ax*(.69+boost)+tx+.14*sin(a)*p-.69*k*dx;
+  const py=ay*(.69+boost)+ty-.69*k*dy;
+  const pz=az*(.69+boost)+tz-.69*k*dz;
+  seedPose(q,dx,dy,dz,px,py,pz,k,.95,1.16,1-ease((t-f.life+2)/2));
+}
+function render() {
+  gust=wake*ease((time-wishTime)/.32)*exp(-max(0,time-wishTime)*1.38);
+  drawSky(); drawFlower();
+}
+
+// Controls and animation
+const about=$('info'), dialog=document.querySelector('dialog'), wish=$('wish'), mic=$('mic');
+const pauseButton=$('pause'), expand=$('expand'), slider=$('wind'), notice=$('notice');
+let messageTimer, cancelListen, falling=3.1, wishing=false, regrowAt=0;
+function say(text,ms=4200) {
+  clearTimeout(messageTimer); notice.textContent=text;
+  if(text && ms) messageTimer=setTimeout(()=>{ notice.textContent=''; },ms);
+}
+function icon(button,alt) {
+  const paths=button.querySelector('svg').children;
+  paths[0].toggleAttribute('hidden',alt);
+  paths[1].toggleAttribute('hidden',!alt);
+}
+function label(button,text) {
+  button.title=text;
+  button.setAttribute('aria-label',text);
+}
+function setPaused(value) {
+  paused=value; vx=vy=0;
+  label(pauseButton,paused?'Resume motion':'Pause motion');
+  icon(pauseButton,paused);
+}
+pauseButton.onclick=()=>setPaused(!paused);
+setPaused(paused);
+function updateWind() {
+  wind=Number(slider.value);
+  slider.style.setProperty('--wind',wind/slider.max*100+'%');
+  $('speed').textContent=wind.toFixed(1)+' m/s';
+  slider.setAttribute('aria-valuetext',wind.toFixed(1)+' meters per second');
+}
+slider.oninput=updateWind;
+updateWind();
+about.onclick=()=>{
+  stopMic(); say(''); vx=vy=0;
+  if(dialog.showModal) dialog.showModal();
+  else dialog.setAttribute('open','');
+};
+$('close').onclick=()=>dialog.close ? dialog.close() : dialog.removeAttribute('open');
+dialog.onclick=e=>{
+  const r=dialog.getBoundingClientRect();
+  if(e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) $('close').click();
+};
+const root=document.documentElement;
+function onFullscreen() {
+  const on=!!(document.fullscreenElement || document.webkitFullscreenElement);
+  label(expand,on?'Exit fullscreen':'Enter fullscreen');
+  icon(expand,on);
+}
+if(!document.fullscreenEnabled && !document.webkitFullscreenEnabled) expand.hidden=true;
+expand.onclick=async()=>{
+  try {
+    if(document.fullscreenElement || document.webkitFullscreenElement)
+      await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else await (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+  } catch { say('Fullscreen is unavailable in this window.'); }
+};
+document.addEventListener('fullscreenchange',onFullscreen);
+document.addEventListener('webkitfullscreenchange',onFullscreen);
+
+function wishUI(on) {
+  icon(wish,on);
+  wish.querySelector('span').textContent=on?'Grow again':'Make a wish';
+  mic.style.visibility=on?'hidden':'';
+}
+function regrow() {
+  wishing=false; returning=true; regrowAt=time;
+  for(let i=0;i<HEAD;i++) {
+    const q=seeds[i];
+    q.flight=null; q.born=time+.4*(1-q.ny)+rand()*.52;
+  }
+  falling=3.8; wishUI(false);
+}
+function makeWish() {
+  stopMic(); say(''); setPaused(false);
+  if(wishing) { regrow(); return; }
+  if(returning) {
+    for(let i=0;i<HEAD;i++) seeds[i].born=time-2;
+  }
+  returning=false; wishing=true; wake=1; wishTime=time;
+  wishUI(true);
+  // A pressure front sweeps across the head, freeing each seed in turn.
+  for(let i=0;i<HEAD;i++) {
+    const q=seeds[i];
+    if(q.flight) continue;
+    const side=m00*q.nx+m01*q.ny+m02*q.nz;
+    release(q,time+.33*(side+1)+rand()**1.8*.83,true);
+  }
+}
+wish.onclick=makeWish;
+function updateSeeds(dt) {
+  if(wishing) {
+    if(time-wishTime>7.7) regrow();
+    return;
+  }
+  if(returning && time-regrowAt>2.8) returning=false;
+  falling-=wind*dt;
+  if(falling>0) return;
+  falling=2.6+rand()*2.6;
+  // Occasionally lift a seed from the outer contour in the ambient wind.
+  for(let attempt=0;attempt<32;attempt++) {
+    const q=seeds[floor(rand()*HEAD)];
+    if(q.flight || time-q.born<2 || abs(m20*q.nx+m21*q.ny+m22*q.nz)>.52) continue;
+    release(q,time,false); break;
+  }
+}
+
+const fingers=new Map();
+let pinch=0, lastMove=0, prevTap=0, tapX=0, tapY=0, moved=false, downAt=0;
+function separation() {
+  const [a,b]=fingers.values();
+  return Math.hypot(a.x-b.x,a.y-b.y);
+}
+function resetView() {
+  yaw=pitch=vx=vy=0; zoom=targetZoom=1; render();
+}
+function turn(dx,dy) { yaw+=dx; pitch=clamp(pitch+dy,-1.29,1.29); }
+function magnify(value) { targetZoom=clamp(value,.6,2.8); }
+canvas.addEventListener('pointerdown',e=>{
+  if(e.button!==0) return;
+  canvas.setPointerCapture(e.pointerId);
+  fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  downAt=lastMove=performance.now();
+  moved=fingers.size!==1; vx=vy=0;
+  if(fingers.size===2) pinch=separation();
+});
+canvas.addEventListener('pointermove',e=>{
+  const p=fingers.get(e.pointerId);
+  if(!p) return;
+  const dx=e.clientX-p.x,dy=e.clientY-p.y;
+  p.x=e.clientX; p.y=e.clientY;
+  const now=performance.now();
+  if(fingers.size===1) {
+    const f=1.28/max(130,radius*sqrt(zoom));
+    const dt=max(9,now-lastMove)*.001;
+    turn(dx*f,dy*f);
+    vx=clamp(mix(vx,dx*f/dt,.38),-4,4); vy=clamp(mix(vy,dy*f/dt,.38),-3,3);
+    if(abs(dx)+abs(dy)>1) moved=true;
+  } else if(fingers.size===2) {
+    const dist=separation();
+    if(pinch>0) magnify(targetZoom*dist/pinch);
+    pinch=dist;
+  }
+  lastMove=now;
+});
+function pointerUp(e) {
+  if(!fingers.delete(e.pointerId)) return;
+  const t=performance.now();
+  if(t-lastMove>90 || e.type!=='pointerup' || paused) vx=vy=0;
+  if(paused && moved) render();
+  if(!moved && t-downAt<280 && e.type==='pointerup') {
+    if(t-prevTap<340 && Math.hypot(e.clientX-tapX,e.clientY-tapY)<35) {
+      prevTap=0; resetView();
+    } else { prevTap=t; tapX=e.clientX; tapY=e.clientY; }
+  }
+}
+for(const event of ['pointerup','pointercancel','lostpointercapture']) canvas.addEventListener(event,pointerUp);
+canvas.addEventListener('wheel',e=>{
+  e.preventDefault();
+  magnify(targetZoom*exp(-e.deltaY*(e.deltaMode===1 ? .05 : .00135)));
+},{passive:false});
+if(navigator.maxTouchPoints>0 || matchMedia('(pointer: coarse)').matches) {
+  $('zoomHint').textContent='Pinch to zoom';
+  $('zoomHint').previousElementSibling.innerHTML='<path d="M3 9V3h6M3 3l7 7M21 15v6h-6m6 0-7-7"/>';
+}
+document.addEventListener('keydown',e=>{
+  if(dialog.open || e.metaKey || e.altKey || e.ctrlKey) return;
+  if(e.key==='Escape') { stopMic(); say(''); return; }
+  if(e.target===slider) return;
+  switch(e.key) {
+    case 'ArrowLeft': turn(-.12,0); break;
+    case 'ArrowRight': turn(.12,0); break;
+    case 'ArrowUp': turn(0,-.12); break;
+    case 'ArrowDown': turn(0,.12); break;
+    case '+': case '=': magnify(targetZoom*1.1); break;
+    case '-': magnify(targetZoom/1.1); break;
+    case 'Home': resetView(); break;
+    case ' ': if(e.target!==document.body || e.repeat) return; makeWish(); break;
+    default: return;
+  }
+  e.preventDefault();
+  if(paused) render();
+});
+
+// One short, local listening session. Nothing connects to audio output.
+function stopMic() {
+  if(cancelListen) cancelListen();
+  cancelListen=null;
+  mic.setAttribute('aria-pressed','false');
+  mic.style.removeProperty('--level');
+  mic.querySelector('span').textContent='Enable mic to blow';
+  mic.title='Enable the microphone, then blow gently';
+}
+mic.onclick=async()=>{
+  if(cancelListen) { stopMic(); return; }
+  say('');
+  const Audio=window.AudioContext || window.webkitAudioContext;
+  if(!Audio || !navigator.mediaDevices?.getUserMedia) {
+    say('Mic unavailable here. Tap Make a wish or open this page over HTTPS.');
+    return;
+  }
+  let audio,stream,source,frame,timeout,done=false;
+  function endStream(s) { if(s) s.getTracks().forEach(track=>track.stop()); }
+  function fail(message) {
+    if(done) return;
+    stopMic(); say(message);
+  }
+  cancelListen=()=>{
+    done=true; cancelAnimationFrame(frame); clearTimeout(timeout);
+    if(source) source.disconnect();
+    endStream(stream);
+    if(audio && audio.state!=='closed') audio.close().catch(()=>{});
+  };
+  const text=mic.querySelector('span');
+  mic.setAttribute('aria-pressed','true'); mic.title='Stop listening';
+  text.textContent='Allow mic access';
+  try {
+    audio=new Audio();
+    audio.resume().catch(()=>fail('Mic unavailable. Tap Make a wish instead.'));
+    timeout=setTimeout(()=>fail('Mic request timed out. Tap Make a wish instead.'),30000);
+    const input=await navigator.mediaDevices.getUserMedia({
+      audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},video:false
+    });
+    if(done) { endStream(input); return; }
+    stream=input;
+    stream.getAudioTracks()[0].onended=()=>fail('Mic disconnected. Tap Make a wish instead.');
+    source=audio.createMediaStreamSource(stream);
+    const analyser=audio.createAnalyser();
+    analyser.fftSize=2048; analyser.smoothingTimeConstant=.18;
+    source.connect(analyser);
+    const wave=new Float32Array(analyser.fftSize);
+    const spectrum=new Float32Array(analyser.frequencyBinCount);
+    const hz=audio.sampleRate/analyser.fftSize;
+    const end=min(spectrum.length,Math.ceil(5500/hz));
+    clearTimeout(timeout);
+    timeout=setTimeout(()=>fail('Listening ended. Try again or tap Make a wish.'),18000);
+    let last=performance.now(), held=0, baseline=.004, calibrate=0, level=0;
+    const initial=[];
+    text.textContent='Listening…';
+    function listen(now) {
+      if(done) return;
+      if(now-last>250) held=0;
+      const dt=clamp(now-last,0,80);
+      last=now;
+      analyser.getFloatTimeDomainData(wave);
+      let energy=0;
+      for(let i=0;i<wave.length;i++) energy+=wave[i]*wave[i];
+      const rms=sqrt(energy/wave.length);
+      if(calibrate<330) {
+        calibrate+=dt; initial.push(rms);
+        if(calibrate>=330) {
+          initial.sort((a,b)=>a-b);
+          baseline=min(.042,initial[floor(initial.length*.25)]);
+          text.textContent='Blow gently · Tap to stop';
+        }
+      } else {
+        const gate=max(.012,baseline*2.55);
+        level=mix(level,min(1,rms/gate),.4);
+        mic.style.setProperty('--level',round(24*level)+'px');
+        let breath=false;
+        if(rms>gate) {
+          // Turbulent breath produces low wind rumble or broadband air
+          // noise. Reject short impulses and strong, isolated pitches.
+          analyser.getFloatFrequencyData(spectrum);
+          let total=0,peak=0,bass=0,air=0,airPeak=0;
+          for(let i=1;i<end;i++) {
+            const power=10**(spectrum[i]*.1);
+            total+=power; peak=max(peak,power);
+            if(i*hz<300) bass+=power;
+            if(i*hz>800) { air+=power; airPeak=max(airPeak,power); }
+          }
+          breath=total>0 && peak<.73*total &&
+            ((bass>.54*total && peak<.425*total) || (air>.04*total && airPeak<.25*air));
+        } else baseline=mix(baseline,rms,dt/1250);
+        held=max(0,held+dt*(breath?1:-1.45));
+        if(held>=220) { makeWish(); return; }
+      }
+      frame=requestAnimationFrame(listen);
+    }
+    frame=requestAnimationFrame(listen);
+  } catch(e) {
+    fail(e.name==='NotAllowedError'?'Mic access blocked. You can still tap Make a wish.':'No mic available. Tap Make a wish instead.');
+  }
+};
+
+let lastTick=0;
+function animate(now) {
+  requestAnimationFrame(animate);
+  if(document.hidden || dialog.open) { lastTick=0; return; }
+  const dt=lastTick?min((now-lastTick)*.001,.1):1/60;
+  lastTick=now;
+  const changing=abs(targetZoom-zoom)>.0005;
+  if(paused && !fingers.size && !changing) return;
+  if(changing) {
+    zoom=mix(zoom,targetZoom,1-exp(-dt*16));
+    if(abs(targetZoom-zoom)<.0005) zoom=targetZoom;
+  }
+  if(!paused) {
+    time+=dt; breeze+=wind*dt;
+    if(!fingers.size && abs(vx)+abs(vy)>.001) {
+      turn(vx*dt,vy*dt); vx*=exp(-dt*6); vy*=exp(-dt*6);
+    }
+    updateSeeds(dt);
+  }
+  render();
+}
+document.addEventListener('visibilitychange',()=>{
+  lastTick=0;
+  if(document.hidden) { stopMic(); fingers.clear(); vx=vy=0; }
+});
+window.addEventListener('pagehide',stopMic);
+window.addEventListener('resize',resize);
+resize();
+requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
